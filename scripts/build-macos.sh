@@ -124,7 +124,7 @@ fetch "$QJS_URL" build/qjs
 file build/qjs
 lipo -archs build/qjs 2>/dev/null | grep -qw arm64 || fail "下载的 qjs 不是 arm64 可执行文件。"
 chmod 755 build/qjs
-QJS_OUT="$(build/qjs -e 'print(1+1)')"
+QJS_OUT="$(build/qjs -e 'print(1+1)' 2>&1)" || fail "qjs 无法在本机运行（退出码 $?）：${QJS_OUT:-空}"
 [ "$QJS_OUT" = "2" ] || fail "qjs 自检失败（输出：${QJS_OUT:-空}）。"
 mv -f build/qjs tools/qjs
 rm -rf tools/__pycache__
@@ -135,7 +135,8 @@ rm -rf "$ICONSET"
 mkdir -p "$ICONSET"
 for spec in "16 16x16" "32 16x16@2x" "32 32x32" "64 32x32@2x" "128 128x128" "256 128x128@2x" "256 256x256" "512 256x256@2x" "512 512x512" "1024 512x512@2x"; do
   set -- $spec
-  sips -z "$1" "$1" assets/app.png --out "$ICONSET/icon_$2.png" >/dev/null
+  sips -z "$1" "$1" assets/app.png --out "$ICONSET/icon_$2.png" >/dev/null \
+    || fail "sips 生成图标尺寸失败：$spec"
 done
 rm -f assets/app.icns
 iconutil -c icns "$ICONSET" -o assets/app.icns

@@ -83,13 +83,35 @@ jobs:
           if [ -f build/build.log ]; then
             "$PYTHON" - <<'PY'
           import io
-          lines = io.open('build/build.log', encoding='utf-8', errors='replace').read().splitlines()
-          tail = lines[-80:]
-          print('===== tail of build/build.log =====')
-          print('\n'.join(tail))
-          msg = '\n'.join(tail)[-14000:]
+          raw = io.open('build/build.log', encoding='utf-8', errors='replace').read()
+          skip = ('Collecting ', 'Downloading ', 'Using cached ', 'Requirement already', '% ', 'Dload')
+          clean = []
+          for line in raw.splitlines():
+              s = line.strip()
+              if not s:
+                  continue
+              if s.startswith('%') or '\u2501' in s or any(s.startswith(p) for p in skip):
+                  continue
+              if '--:--:--' in s or 'Current' in s and 'Speed' in s:
+                  continue
+              if s.startswith('configuration: --prefix='):
+                  s = s[:120] + ' ...[config cut]'
+              if len(s) > 240:
+                  s = s[:240] + ' ...[cut]'
+              clean.append(s)
+          print('===== compact tail of build/build.log =====')
+          print('\n'.join(clean[-30:]))
+          tail = clean[-18:]
+          msg = '\n'.join(tail)
+          b = msg.encode('utf-8')
+          if len(b) > 3600:
+              msg = b[-3600:].decode('utf-8', 'ignore')
           msg = msg.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
           print('::error title=build-macos log tail::%s' % msg)
+          phases = [l for l in clean if l.startswith('==>') or l.startswith('[build-macos]')]
+          if phases:
+              pm = ' | '.join(phases)[-600:].replace('%', '%25')
+              print('::error title=build-macos phases::%s' % pm)
           PY
           fi
 
