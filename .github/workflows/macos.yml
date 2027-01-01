@@ -67,7 +67,10 @@ jobs:
       - name: Build, self-test and package
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: bash scripts/build-macos.sh
+        run: |
+          set -o pipefail
+          mkdir -p build
+          bash scripts/build-macos.sh 2>&1 | tee build/build.log
 
       - name: Show self-check reports
         if: always()
@@ -77,6 +80,18 @@ jobs:
           done
           ls -la dist 2>/dev/null || true
           cat dist/update-mac.json 2>/dev/null || true
+          if [ -f build/build.log ]; then
+            "$PYTHON" - <<'PY'
+import io
+lines = io.open('build/build.log', encoding='utf-8', errors='replace').read().splitlines()
+tail = lines[-80:]
+print('===== tail of build/build.log =====')
+print('\n'.join(tail))
+msg = '\n'.join(tail)[-14000:]
+msg = msg.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+print('::error title=build-macos log tail::%s' % msg)
+PY
+          fi
 
       - name: Upload self-check reports
         if: always()
@@ -84,6 +99,7 @@ jobs:
         with:
           name: macos-selfcheck-reports
           path: |
+            build/build.log
             build/check/*.json
             build/check-zip/*.json
           if-no-files-found: ignore
