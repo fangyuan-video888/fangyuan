@@ -36,8 +36,8 @@ concurrency:
 jobs:
   build-macos-arm64:
     name: Build arm64 .app / zip / dmg / update-mac.json
-    # macos-14 is an Apple Silicon (arm64) standard runner. macos-15 / macos-26 are arm64 as well.
-    runs-on: macos-14
+    # macos-26 is an Apple Silicon (arm64) GitHub-hosted runner. macos-15 is arm64 as well.
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       PYTHON: /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
@@ -106,7 +106,7 @@ jobs:
     name: Attach macOS files to existing Release
     needs: build-macos-arm64
     if: github.event_name == 'workflow_dispatch' && inputs.publish == true
-    runs-on: macos-14
+    runs-on: macos-26
     timeout-minutes: 15
     permissions:
       contents: write
