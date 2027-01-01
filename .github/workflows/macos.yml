@@ -1,0 +1,151 @@
+name: Build macOS (Apple Silicon)
+
+# Builds 方源视频助手.app for Apple Silicon (arm64) on GitHub's arm64 macOS runner.
+# The build runs the packaged self-tests (--check-runtime and --check-audio) and the zip is
+# re-extracted and re-tested before it is uploaded.
+#
+# Manual run:  Actions -> "Build macOS (Apple Silicon)" -> Run workflow.
+#   * publish = false (default): only build and upload workflow artifacts.
+#   * publish = true: additionally attach update-mac.json, the zip (and dmg if built) to the
+#     EXISTING release named by release_tag. Existing Windows assets (update.json, .exe) are
+#     never modified or removed.
+# Pushing a tag like "mac-1.58" only builds artifacts; it never publishes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Attach the macOS files to the existing GitHub Release (Windows assets stay untouched)'
+        type: boolean
+        default: false
+      release_tag:
+        description: 'Existing release tag to attach to (must be the latest non-prerelease release)'
+        type: string
+        default: 'v1.58'
+  push:
+    tags:
+      - 'mac-*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-arm64-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-macos-arm64:
+    name: Build arm64 .app / zip / dmg / update-mac.json
+    # macos-15 is an Apple Silicon (arm64) runner. macos-26 / macos-latest are arm64 as well.
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      PYTHON: /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+      PYTHON_PKG_URL: https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check runner architecture and disk
+        run: |
+          uname -a
+          sw_vers
+          df -h /
+          if [ "$(uname -m)" != "arm64" ]; then
+            echo "::error::This workflow must run on an Apple Silicon (arm64) runner, got $(uname -m)."
+            exit 1
+          fi
+
+      - name: Install Python 3.12.10 from python.org (universal2, includes Tk)
+        run: |
+          curl -fL --retry 5 --retry-delay 2 --retry-all-errors -o /tmp/python-3.12.10.pkg "$PYTHON_PKG_URL"
+          sudo installer -pkg /tmp/python-3.12.10.pkg -target /
+          rm -f /tmp/python-3.12.10.pkg
+          "$PYTHON" --version
+          "$PYTHON" -c "import platform, sys, tkinter; print(sys.version); print('arch', platform.machine()); print('Tk', tkinter.TkVersion, 'Tcl', tkinter.TclVersion)"
+
+      - name: Build, self-test and package
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: bash scripts/build-macos.sh
+
+      - name: Show self-check reports
+        if: always()
+        run: |
+          for f in build/check/runtime-check.json build/check/audio-check.json build/check-zip/runtime-check.json; do
+            if [ -f "$f" ]; then echo "===== $f"; cat "$f"; echo; fi
+          done
+          ls -la dist 2>/dev/null || true
+          cat dist/update-mac.json 2>/dev/null || true
+
+      - name: Upload self-check reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-selfcheck-reports
+          path: |
+            build/check/*.json
+            build/check-zip/*.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload macOS build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: FangyuanVideoAssistant-mac-arm64
+          path: |
+            dist/FangyuanVideoAssistant-mac-arm64.zip
+            dist/FangyuanVideoAssistant-mac-arm64.dmg
+            dist/update-mac.json
+            dist/SHA256SUMS.txt
+            dist/THIRD_PARTY_LICENSES.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-macos-assets:
+    name: Attach macOS files to existing Release
+    needs: build-macos-arm64
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.release_tag }}
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: FangyuanVideoAssistant-mac-arm64
+          path: release-assets
+
+      - name: Verify checksums and release state
+        run: |
+          set -euo pipefail
+          cd release-assets
+          ls -la
+          shasum -a 256 -c SHA256SUMS.txt
+          case "$TAG" in
+            v[0-9]*) ;;
+            *) echo "::error::release_tag must look like v1.58, got '$TAG'."; exit 1 ;;
+          esac
+          info="$(gh release view "$TAG" --json isDraft,isPrerelease,tagName)"
+          echo "$info"
+          echo "$info" | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if not d['isDraft'] and not d['isPrerelease'] else 1)" \
+            || { echo "::error::Release $TAG is a draft or prerelease; the in-app updater only reads the latest published release. Publish it first."; exit 1; }
+          # Guard: the Windows updater reads update.json from the latest release; make sure it exists.
+          gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx 'update.json' \
+            || { echo "::error::Release $TAG has no update.json (Windows assets). Nothing was uploaded."; exit 1; }
+
+      - name: Upload macOS manifest and archives (additive, --clobber only for same-named macOS files)
+        run: |
+          set -euo pipefail
+          files=(release-assets/update-mac.json release-assets/FangyuanVideoAssistant-mac-arm64.zip release-assets/SHA256SUMS.txt release-assets/THIRD_PARTY_LICENSES.txt)
+          if [ -f release-assets/FangyuanVideoAssistant-mac-arm64.dmg ]; then files+=(release-assets/FangyuanVideoAssistant-mac-arm64.dmg); fi
+          gh release upload "$TAG" "${files[@]}" --clobber
+          echo "===== Release assets after upload"
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name)  \(.size) bytes"'
+          echo "Mac update manifest: https://github.com/$GH_REPO/releases/latest/download/update-mac.json"

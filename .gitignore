@@ -1,0 +1,14 @@
+# Local build outputs and caches (macOS build)
+.venv-build/
+build/
+dist/
+tools/
+assets/app.icns
+__pycache__/
+*.pyc
+.DS_Store
+
+# Never commit browser profiles, cookies or exported media
+浏览器数据/
+后台浏览器数据/
+*.path
