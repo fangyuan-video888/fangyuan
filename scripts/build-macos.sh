@@ -145,7 +145,7 @@ iconutil -c icns "$ICONSET" -o assets/app.icns
 log "6/12 Building the .app bundle with PyInstaller"
 rm -rf build/pyinstaller dist
 mkdir -p dist
-"$VPY" -m PyInstaller --noconfirm --clean --distpath "$ROOT/dist" --workpath "$ROOT/build/pyinstaller" --specpath "$ROOT" Fangyuan.spec
+"$VPY" -m PyInstaller --noconfirm --clean --distpath "$ROOT/dist" --workpath "$ROOT/build/pyinstaller" "$ROOT/Fangyuan.spec"
 [ -d "$APP_BUNDLE" ] || fail "PyInstaller 未生成 ${APP_BUNDLE}。"
 APP_BIN="$APP_BUNDLE/$BIN_REL"
 [ -x "$APP_BIN" ] || fail "找不到可执行文件 ${APP_BIN}。"
