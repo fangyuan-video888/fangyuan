@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build 方源视频助手.app (macOS / Apple Silicon arm64, ad-hoc signed, no Apple Developer ID).
 #
-# Run on a real arm64 Mac or on a GitHub Actions "macos-15" runner (also arm64):
+# Run on a real arm64 Mac or on a GitHub Actions "macos-14" / "macos-15" runner (both arm64):
 #     PYTHON=/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 bash scripts/build-macos.sh
 #
 # Stages: Python/Tk check -> venv + pip -> download ffmpeg & QuickJS -> .icns -> PyInstaller
