@@ -10,6 +10,9 @@ if __name__ == '__main__' and sys.argv[1:2] == ['--check-douyin']:
 if __name__ == '__main__' and sys.argv[1:2] == ['--check-audio']:
     from runtime_check import check_audio
     sys.exit(check_audio())
+if __name__ == '__main__' and sys.argv[1:2] == ['--check-screenshots']:
+    from runtime_check import check_screenshots
+    sys.exit(check_screenshots())
 import json
 import queue
 import shutil

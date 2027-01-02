@@ -72,10 +72,30 @@ jobs:
           mkdir -p build
           bash scripts/build-macos.sh 2>&1 | tee build/build.log
 
+      - name: Capture UI screenshots on the macOS desktop
+        continue-on-error: true
+        env:
+          FANGYUAN_CHECK_DIR: ${{ github.workspace }}/build/check
+        run: |
+          mkdir -p build/check build/screenshots
+          APP_BIN="$GITHUB_WORKSPACE/dist/方源视频助手.app/Contents/MacOS/FangyuanVideoAssistant"
+          echo "app binary: $APP_BIN"
+          ls -la "$APP_BIN" || true
+          status=0
+          PYINSTALLER_RESET_ENVIRONMENT=1 "$APP_BIN" --check-screenshots "$GITHUB_WORKSPACE/build/screenshots" || status=$?
+          echo "screenshot exit status: $status"
+          echo "===== build/check/screenshots.json"
+          cat build/check/screenshots.json 2>/dev/null || echo "(missing)"
+          ls -la build/screenshots 2>/dev/null || true
+          if [ "$status" -ne 0 ]; then
+            echo "::warning title=UI screenshots::screenshot capture exited with status $status (see screenshots.json)"
+          fi
+          exit "$status"
+
       - name: Show self-check reports
         if: always()
         run: |
-          for f in build/check/runtime-check.json build/check/audio-check.json build/check-zip/runtime-check.json; do
+          for f in build/check/runtime-check.json build/check/audio-check.json build/check/screenshots.json build/check-zip/runtime-check.json; do
             if [ -f "$f" ]; then echo "===== $f"; cat "$f"; echo; fi
           done
           ls -la dist 2>/dev/null || true
@@ -126,6 +146,17 @@ jobs:
             build/check-zip/*.json
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Upload UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-ui-screenshots
+          path: |
+            build/screenshots/*.png
+            build/check/screenshots.json
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload macOS build artifacts
         uses: actions/upload-artifact@v4
